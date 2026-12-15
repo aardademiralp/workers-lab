@@ -1,4 +1,4 @@
 import { createWorker } from '@workers-lab/engine';
-import module from './module';
+import dohGuard from './module';
 
-export default createWorker([module]);
+export default createWorker([dohGuard]);

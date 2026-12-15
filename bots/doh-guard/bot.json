@@ -20,17 +20,22 @@
     "callbacks",
     "endpoints",
     "miniapp",
+    "access",
     "schedule"
   ],
   "commands": [
+    "check",
     "status",
+    "setup",
     "block",
     "allow",
     "unblock",
+    "rules",
     "mode",
+    "sinkhole",
     "stats",
-    "alerts",
-    "sync"
+    "sync",
+    "audit"
   ],
   "dataStored": [
     "doh_rules table (domain, action, category, match_subdomains, created_by, created_at) — custom rules cleared on /forget for user entries",
