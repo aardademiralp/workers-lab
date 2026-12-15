@@ -44,6 +44,6 @@
     "doh_audit_logs table (actor_id, action, target, detail, created_at) — admin policy change audit trail; cleared on /forget",
     "doh_alerts table (domain, category, status, created_at) — suspicious query alerts and triage state",
     "CACHE KV keys doh:policy:v1 (low-churn cached policy snapshot) and doh:feed:meta (threat-feed sync metadata)",
-    "tgcloud tables (doh_rules, doh_alerts, doh_subscribers) — subscriber and alert state cleared by /forget"
+    "tgcloud tables (users, doh_rules, doh_settings, doh_query_logs, doh_audit_logs, doh_alerts) — user & audit rows cleared by /forget"
   ]
 }
