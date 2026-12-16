@@ -484,26 +484,32 @@ test('doh routes: /resolve and RFC 8484 /dns-query forward allowed, sinkhole blo
 });
 
 test('quota safety: zero KV writes on DNS queries and D1 rate limit rejects bursts cleanly', async () => {
-  const h = makeTestHarness();
-  for (let i = 0; i < DOH_RATE_LIMIT.limit; i++) {
-    const res = await h.request(
+  const realNow = Date.now;
+  Date.now = () => 1_700_000_010_000;
+  try {
+    const h = makeTestHarness();
+    for (let i = 0; i < DOH_RATE_LIMIT.limit; i++) {
+      const res = await h.request(
+        new Request('https://doh-guard.example.workers.dev/m/doh-guard/resolve?name=example.com', {
+          headers: { 'cf-connecting-ip': '198.51.100.7' },
+        }),
+      );
+      assert.equal(res.status, 200);
+    }
+    // Cold cache + 60 requests must perform ZERO KV puts
+    assert.equal(h.kv.putCalls, 0);
+
+    const overLimit = await h.request(
       new Request('https://doh-guard.example.workers.dev/m/doh-guard/resolve?name=example.com', {
         headers: { 'cf-connecting-ip': '198.51.100.7' },
       }),
     );
-    assert.equal(res.status, 200);
+    assert.equal(overLimit.status, 429);
+    assert.equal(overLimit.headers.get('retry-after'), '60');
+    assert.equal(h.upstreamCalls, DOH_RATE_LIMIT.limit);
+  } finally {
+    Date.now = realNow;
   }
-  // Cold cache + 60 requests must perform ZERO KV puts
-  assert.equal(h.kv.putCalls, 0);
-
-  const overLimit = await h.request(
-    new Request('https://doh-guard.example.workers.dev/m/doh-guard/resolve?name=example.com', {
-      headers: { 'cf-connecting-ip': '198.51.100.7' },
-    }),
-  );
-  assert.equal(overLimit.status, 429);
-  assert.equal(overLimit.headers.get('retry-after'), '60');
-  assert.equal(h.upstreamCalls, DOH_RATE_LIMIT.limit);
 });
 
 test('access control: non-admins are rejected on admin commands and triage callbacks; admins succeed', async () => {
