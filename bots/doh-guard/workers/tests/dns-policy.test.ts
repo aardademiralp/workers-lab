@@ -301,7 +301,18 @@ test('feeds: enforces SSRF isPublicTarget + host allowlist and bounded parsing',
   assert.equal(parsed.truncated, true);
 
   const fetched = await fetchThreatFeed(CURATED_FEEDS[0]!, {
-    fetcher: (async () => new Response('0.0.0.0 c2.bad.example\n0.0.0.0 drop.bad.example\n')) as unknown as typeof fetch,
+    fetcher: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      assert.equal(init?.redirect, 'manual');
+      return new Response('0.0.0.0 c2.bad.example\n0.0.0.0 drop.bad.example\n');
+    }) as unknown as typeof fetch,
   });
   assert.deepEqual(fetched.domains, ['c2.bad.example', 'drop.bad.example']);
+
+  await assert.rejects(
+    () =>
+      fetchThreatFeed(CURATED_FEEDS[0]!, {
+        fetcher: (async () => new Response(null, { status: 302, headers: { location: 'https://127.0.0.1/' } })) as unknown as typeof fetch,
+      }),
+    isFeedSecurityError,
+  );
 });

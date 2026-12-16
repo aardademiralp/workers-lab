@@ -212,10 +212,13 @@ export async function fetchThreatFeed(
 
   const res = await fetcher(feed.url, {
     headers: { 'user-agent': 'workers-lab-doh-guard/1.0' },
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(timeoutMs),
   });
 
+  if (res.status >= 300 && res.status < 400) {
+    throw new FeedSecurityError(`Threat feed attempted redirect (HTTP ${res.status})`);
+  }
   if (!res.ok) {
     throw new Error(`Feed fetch failed (${feed.id}): HTTP ${res.status}`);
   }

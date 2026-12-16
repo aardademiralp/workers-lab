@@ -61,12 +61,16 @@ export async function forwardDohWire(
     headers: {
       'content-type': 'application/dns-message',
       accept: 'application/dns-message',
+      'user-agent': 'workers-lab-doh-guard/1.0',
     },
     body: packet,
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(timeoutMs),
   });
 
+  if (res.status >= 300 && res.status < 400) {
+    throw new UpstreamSecurityError(`Upstream DoH resolver attempted redirect (HTTP ${res.status})`);
+  }
   if (!res.ok) {
     throw new UpstreamFetchError(`Upstream DoH wire resolver returned HTTP ${res.status}`, 502);
   }
@@ -98,11 +102,15 @@ export async function forwardDohJson(
     method: 'GET',
     headers: {
       accept: 'application/dns-json',
+      'user-agent': 'workers-lab-doh-guard/1.0',
     },
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(timeoutMs),
   });
 
+  if (res.status >= 300 && res.status < 400) {
+    throw new UpstreamSecurityError(`Upstream DoH resolver attempted redirect (HTTP ${res.status})`);
+  }
   if (!res.ok) {
     throw new UpstreamFetchError(`Upstream DoH JSON resolver returned HTTP ${res.status}`, 502);
   }

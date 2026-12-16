@@ -25,6 +25,7 @@ import {
 } from '../module';
 import type { AlertStatus, DohAlertRow, DohAuditRow, DohRuleRow } from '../storage';
 import type { PolicyDecision } from '../policy';
+import { forwardDohJson, UpstreamSecurityError } from '../upstream';
 
 interface MockQueryLogRow {
   id: number;
@@ -627,5 +628,18 @@ test('privacy, /forget, cleanup, and doh_alert queue task', async () => {
   assert.deepEqual(
     markup.inline_keyboard[0]!.map((b) => b.callback_data),
     ['doh:allow:7', 'doh:lock:7', 'doh:ack:7'],
+  );
+});
+
+test('upstream: uses redirect=manual and rejects 3xx redirect responses with UpstreamSecurityError', async () => {
+  await assert.rejects(
+    () =>
+      forwardDohJson('example.com', DNS_TYPE.A, {
+        fetcher: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+          assert.equal(init?.redirect, 'manual');
+          return new Response(null, { status: 302, headers: { location: 'https://169.254.169.254/' } });
+        }) as unknown as typeof fetch,
+      }),
+    (e: unknown) => e instanceof UpstreamSecurityError,
   );
 });

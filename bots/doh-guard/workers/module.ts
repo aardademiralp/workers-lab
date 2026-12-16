@@ -223,6 +223,7 @@ async function processWirePacket(
   } catch (e) {
     if (e instanceof UpstreamSecurityError) return problem(403, e.message);
     if (e instanceof UpstreamFetchError) return problem(e.status, e.message);
+    log('warn', 'doh-guard upstream failed', { error: String(e) });
     return problem(502, 'Upstream DoH resolver error');
   }
 }
@@ -306,6 +307,7 @@ export function createDohJsonResolveHandler(deps: DohDeps = {}): Handler<Env> {
     } catch (e) {
       if (e instanceof UpstreamSecurityError) return problem(403, e.message);
       if (e instanceof UpstreamFetchError) return problem(e.status, e.message);
+      log('warn', 'doh-guard upstream failed', { error: String(e) });
       return problem(502, 'Upstream DoH resolver error');
     }
   };
