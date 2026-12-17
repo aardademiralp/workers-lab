@@ -509,3 +509,42 @@ test('bundle-lens: summary endpoint requires admin, forget deletes user data, an
   assert.equal(db.state.findings.length, 0);
   assert.equal(db.state.audit.length, 0);
 });
+
+function assertValidTelegramHtml(text: string) {
+  const allowed = new Set(['b', 'strong', 'i', 'em', 'u', 'ins', 's', 'strike', 'del', 'code', 'pre', 'a', 'blockquote', 'tg-spoiler']);
+  for (const m of text.matchAll(/<(\/?)([a-zA-Z][a-zA-Z0-9-]*)(?:\s[^>]*)?>/g)) {
+    const tag = (m[2] ?? '').toLowerCase();
+    assert.ok(allowed.has(tag), `Unsupported Telegram HTML tag <${m[1]}${m[2]}> in: ${text}`);
+  }
+  const stripped = text.replace(/<\/?(?:b|strong|i|em|u|ins|s|strike|del|code|pre|a|blockquote|tg-spoiler)(?:\s[^>]*)?>/gi, '');
+  assert.equal(/[<>]/.test(stripped), false, `Unescaped < or > in Telegram HTML: ${text}`);
+}
+
+test('bundle-lens: refused /scan and /watch UserError replies are valid Telegram HTML', async () => {
+  const { bot, api, botCore } = setupBot('42');
+
+  const refusedInputs = [
+    '/scan',
+    '/scan https://example.com/app.js',
+    '/scan http://127.0.0.1/internal.js',
+    '/watch',
+    '/watch https://example.com/app.js',
+    '/scope add',
+    '/scope add https://example.com',
+    '/scope add localhost',
+  ];
+  for (const cmd of refusedInputs) {
+    await handleMessage(bot.registry, fakeMessage(cmd), botCore);
+  }
+
+  await handleMessage(bot.registry, fakeMessage('/scope add example.com'), botCore);
+  for (const cmd of ['/scan http://127.0.0.1/internal.js', '/scan https://other.org/app.js', '/scan not-a-url']) {
+    await handleMessage(bot.registry, fakeMessage(cmd), botCore);
+  }
+
+  const replies = api.sent().map((m) => String(m.text));
+  assert.equal(replies.length, refusedInputs.length + 4);
+  for (const reply of replies) {
+    assertValidTelegramHtml(reply);
+  }
+});

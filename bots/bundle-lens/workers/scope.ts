@@ -53,7 +53,7 @@ export function isHostInScope(host: string, scopeRules: readonly string[]): bool
  */
 export function validateTargetUrl(rawUrl: string, scopeRules: readonly string[]): { url: string; host: string } {
   if (!scopeRules.length) {
-    throw new UserError('Scope allow-list is empty (fail-closed). Add an authorized domain with /scope add <domain>.');
+    throw new UserError('Scope allow-list is empty (fail-closed). Add an authorized domain with /scope add example.com.');
   }
   const trimmed = rawUrl.trim();
   if (!trimmed || trimmed.length > 1024) {

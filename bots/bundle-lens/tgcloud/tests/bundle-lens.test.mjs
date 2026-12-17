@@ -328,3 +328,42 @@ test('endpoints/summary, /privacy, /forget, and cleanup retention', async () => 
   assert.equal(await db.$count(findings), 0);
   assert.equal(await db.$count(auditLogs), 0);
 });
+
+function assertValidTelegramHtml(text) {
+  const allowed = new Set(['b', 'strong', 'i', 'em', 'u', 'ins', 's', 'strike', 'del', 'code', 'pre', 'a', 'blockquote', 'tg-spoiler']);
+  for (const m of text.matchAll(/<(\/?)([a-zA-Z][a-zA-Z0-9-]*)(?:\s[^>]*)?>/g)) {
+    const tag = (m[2] ?? '').toLowerCase();
+    assert.ok(allowed.has(tag), `Unsupported Telegram HTML tag <${m[1]}${m[2]}> in: ${text}`);
+  }
+  const stripped = text.replace(/<\/?(?:b|strong|i|em|u|ins|s|strike|del|code|pre|a|blockquote|tg-spoiler)(?:\s[^>]*)?>/gi, '');
+  assert.equal(/[<>]/.test(stripped), false, `Unescaped < or > in Telegram HTML: ${text}`);
+}
+
+test('bot: refused /scan and /watch replies emit valid Telegram HTML without double escaping', async () => {
+  await kv.set('admin:ids', [42]);
+
+  const refusedInputs = [
+    '/scan',
+    '/scan https://example.com/app.js',
+    '/scan http://127.0.0.1/internal.js',
+    '/watch',
+    '/watch https://example.com/app.js',
+    '/scope add',
+    '/scope add localhost',
+  ];
+  for (const cmd of refusedInputs) {
+    await bot.message(msg(cmd));
+  }
+
+  await bot.message(msg('/scope add example.com'));
+  for (const cmd of ['/scan http://127.0.0.1/internal.js', '/scan https://other.org/app.js', '/scan not-a-url']) {
+    await bot.message(msg(cmd));
+  }
+
+  const replies = sent().map((m) => String(m.text));
+  assert.equal(replies.length, refusedInputs.length + 4);
+  for (const reply of replies) {
+    assertValidTelegramHtml(reply);
+    assert.equal(reply.includes('&amp;'), false, `Double-escaped HTML in: ${reply}`);
+  }
+});

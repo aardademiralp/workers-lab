@@ -1,4 +1,3 @@
-import { escapeHtml } from './engine/format.js';
 import { UserError } from './engine/validate.js';
 
 export const MAX_SCOPE_ENTRIES = 100;
@@ -203,7 +202,7 @@ export function normalizeScopeRule(raw) {
     throw new UserError('Scope rule must be a valid public domain name (e.g. app.example.com or *.example.com).');
   }
   if (isPrivateOrInternalHost(baseHost)) {
-    throw new UserError(`Scope host "${escapeHtml(baseHost)}" is blocked as private or internal.`);
+    throw new UserError(`Scope host "${baseHost}" is blocked as private or internal.`);
   }
   return wildcard ? `*.${baseHost}` : baseHost;
 }
@@ -228,7 +227,7 @@ export function isHostInScope(host, scopeRules) {
 /** Normalizes target URL and validates scope + SSRF guards before any fetch. */
 export function validateTargetUrl(rawUrl, scopeRules) {
   if (!Array.isArray(scopeRules) || !scopeRules.length) {
-    throw new UserError('Scope allow-list is empty (fail-closed). Add an authorized domain with /scope add <domain>.');
+    throw new UserError('Scope allow-list is empty (fail-closed). Add an authorized domain with /scope add example.com.');
   }
   const trimmed = String(rawUrl ?? '').trim();
   if (!trimmed || trimmed.length > 1024) {
@@ -242,7 +241,7 @@ export function validateTargetUrl(rawUrl, scopeRules) {
     throw new UserError('Target blocked by SSRF guard (private, loopback, or internal address).');
   }
   if (!isHostInScope(parsed.host, scopeRules)) {
-    throw new UserError(`Target host "${escapeHtml(parsed.host)}" is outside the authorized /scope allow-list.`);
+    throw new UserError(`Target host "${parsed.host}" is outside the authorized /scope allow-list.`);
   }
   return { url: parsed.href, host: parsed.host };
 }
