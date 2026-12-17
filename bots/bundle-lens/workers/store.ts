@@ -1,4 +1,4 @@
-import { normalizeUrl, paginate, UserError, type Page } from '@workers-lab/engine';
+import { normalizeUrl, paginate, sha256Hex, UserError, type Page } from '@workers-lab/engine';
 import type { AnalysisFinding } from './analyzer';
 
 export const MAX_TARGETS_PER_CHAT = 20;
@@ -41,12 +41,22 @@ export interface FindingRow {
 
 export interface AuditRow {
   id: number;
-  actor_id: number;
+  actor_id: string;
   chat_id: number;
   action: string;
   target: string;
   outcome: string;
   created_at: number;
+}
+
+const HASHED_ACTOR_RE = /^u:[a-f0-9]{8}$/;
+
+/** Deterministic anonymized actor reference (`u:<8-hex>`), idempotent for already-hashed rows. */
+export async function hashActorId(actorId: number | string): Promise<string> {
+  const raw = String(actorId ?? '').trim();
+  if (HASHED_ACTOR_RE.test(raw)) return raw;
+  const digest = await sha256Hex(`bundle-lens:actor:${raw}`);
+  return `u:${digest.slice(0, 8)}`;
 }
 
 export async function listScope(db: D1Database): Promise<ScopeRow[]> {
@@ -251,11 +261,12 @@ export function listFindingsPage(
 
 export async function recordAudit(
   db: D1Database,
-  params: { actorId: number; chatId: number; action: string; target: string; outcome: string; now: number },
+  params: { actorId: number | string; chatId: number; action: string; target: string; outcome: string; now: number },
 ): Promise<void> {
+  const actorRef = await hashActorId(params.actorId);
   await db
     .prepare('INSERT INTO bl_audit_log (actor_id, chat_id, action, target, outcome, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(params.actorId, params.chatId, params.action, params.target.slice(0, 256), params.outcome.slice(0, 128), params.now)
+    .bind(actorRef, params.chatId, params.action, params.target.slice(0, 256), params.outcome.slice(0, 128), params.now)
     .run();
 }
 
@@ -303,10 +314,11 @@ export async function cleanupRetention(db: D1Database, now: number): Promise<{ f
 }
 
 export async function forgetUser(db: D1Database, userId: number): Promise<void> {
+  const actorRef = await hashActorId(userId);
   await db.batch([
     db.prepare('DELETE FROM bl_findings WHERE chat_id = ?').bind(userId),
     db.prepare('DELETE FROM bl_targets WHERE chat_id = ? OR added_by = ?').bind(userId, userId),
-    db.prepare('DELETE FROM bl_audit_log WHERE chat_id = ? OR actor_id = ?').bind(userId, userId),
+    db.prepare('DELETE FROM bl_audit_log WHERE chat_id = ? OR actor_id = ? OR actor_id = ?').bind(userId, actorRef, userId),
     db.prepare('DELETE FROM bl_scope WHERE added_by = ?').bind(userId),
   ]);
 }

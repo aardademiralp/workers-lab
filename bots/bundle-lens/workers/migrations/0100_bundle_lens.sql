@@ -42,7 +42,7 @@ CREATE INDEX IF NOT EXISTS idx_bl_findings_created ON bl_findings (created_at);
 
 CREATE TABLE IF NOT EXISTS bl_audit_log (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  actor_id   INTEGER NOT NULL,
+  actor_id   TEXT NOT NULL,
   chat_id    INTEGER NOT NULL,
   action     TEXT NOT NULL,
   target     TEXT NOT NULL,

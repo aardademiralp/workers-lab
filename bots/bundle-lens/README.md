@@ -88,7 +88,7 @@ BundleLens obeys all 10 base security rules and all 5 MYO062 pentest rules:
    - All external text is sanitized with `escapeHtml()`, and the `tgcloud` Mini App renders solely via `textContent`.
 5. **Private Evidence & Audit Trail:**
    - Every command, `bl:` callback, and `summary` endpoint verifies global admin identity.
-   - Every scope change, allowed/denied/rate-limited scan, watch, unwatch, and cron scan is logged in `bl_audit_log` / `auditLogs` (`actor`, `action`, `target`, `outcome`, `timestamp`).
+   - Every scope change, allowed/denied/rate-limited scan, watch, unwatch, and cron scan is logged in `bl_audit_log` / `auditLogs` with a deterministic anonymized actor reference (`u:<8-hex>` SHA-256 prefix, never raw user IDs).
 
 ---
 
@@ -111,7 +111,7 @@ BundleLens obeys all 10 base security rules and all 5 MYO062 pentest rules:
   - `bl_scope` / `scopes`: authorized domain patterns, `added_by`, `created_at`.
   - `bl_targets` / `targets`: `chat_id`, normalized `url`, `host`, `last_sha256`, `last_size`, `last_status`, `sourcemap_url`, `sourcemap_exposed`, `drift_count`, `last_scanned_at`, `created_at`.
   - `bl_findings` / `findings`: `target_id`, `chat_id`, `url`, `category`, `rule_id`, `severity`, `line_no`, **`masked_preview` only**, `created_at`.
-  - `bl_audit_log` / `auditLogs`: `actor_id`, `chat_id`, `action`, `target`, `outcome`, `created_at`.
+  - `bl_audit_log` / `auditLogs`: anonymized `actor_id` (`u:<8-hex>` SHA-256 prefix), `chat_id`, `action`, `target`, `outcome`, `created_at`.
 - **KV (`CACHE` / `cache`):** `bl:drift:<target>:<hashPrefix>` (24h TTL drift alert deduplication; `tgcloud` also uses `cache.incr` for 60 s rate limits).
 - **Retention & `/forget`:** Nightly cleanup (`0 3 * * *`) deletes `bl_findings` and `bl_audit_log` older than **30 days**. `/forget` removes all user/chat records across all 4 tables without throwing on empty data.
 

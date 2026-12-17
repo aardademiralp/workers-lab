@@ -8,6 +8,7 @@ import { fakeCallback, fakeCore, fakeMessage, fakeUser } from '../../../../worke
 import bundleLens, {
   alertDriftTask, dispatchDriftChecks, scanTargetTask, summaryEndpoint,
 } from '../module';
+import { hashActorId } from '../store';
 
 interface MemDbState {
   scope: { domain: string; added_by: number; created_at: number }[];
@@ -40,7 +41,7 @@ interface MemDbState {
   }[];
   audit: {
     id: number;
-    actor_id: number;
+    actor_id: string;
     chat_id: number;
     action: string;
     target: string;
@@ -221,7 +222,7 @@ function createMemoryDb() {
 
     if (s.startsWith('INSERT INTO bl_audit_log')) {
       const [actor_id, chat_id, action, target, outcome, created_at] =
-        binds as [number, number, string, string, string, number];
+        binds as [string, number, string, string, string, number];
       state.audit.push({ id: state.nextAuditId++, actor_id, chat_id, action, target, outcome, created_at });
       return { results: [], first: null, changes: 1 };
     }
@@ -236,7 +237,7 @@ function createMemoryDb() {
     }
     if (s.startsWith('DELETE FROM bl_audit_log WHERE chat_id = ? OR actor_id = ?')) {
       const before = state.audit.length;
-      state.audit = state.audit.filter((a) => a.chat_id !== binds[0] && a.actor_id !== binds[1]);
+      state.audit = state.audit.filter((a) => a.chat_id !== binds[0] && a.actor_id !== binds[1] && a.actor_id !== binds[2]);
       return { results: [], first: null, changes: before - state.audit.length };
     }
 
@@ -386,7 +387,13 @@ test('bundle-lens: full command workflow, masked secret output, D1 rate limit, c
     assert.match(String(api.sent().at(-1)?.text ?? ''), /Recorded Findings/);
 
     await handleMessage(bot.registry, fakeMessage('/audit'), botCore);
-    assert.match(String(api.sent().at(-1)?.text ?? ''), /Recent Audit Log/);
+    const auditText = String(api.sent().at(-1)?.text ?? '');
+    const expectedActor = await hashActorId(42);
+    assert.match(auditText, /Recent Audit Log/);
+    assert.match(auditText, /u:[a-f0-9]{8}/);
+    assert.ok(auditText.includes(expectedActor));
+    assert.equal(auditText.includes('u:42'), false);
+    assert.ok(db.state.audit.every((a) => /^u:[a-f0-9]{8}$/.test(a.actor_id)));
 
     await handleCallbackQuery(bot.registry, fakeCallback('bl:rm:1'), botCore);
     assert.match(String(api.sent().at(-1)?.text ?? ''), /Stopped watching target #1/);
@@ -472,7 +479,7 @@ test('bundle-lens: cron queues scan_target, detects SHA-256 drift, and catches r
 });
 
 test('bundle-lens: summary endpoint requires admin, forget deletes user data, and cleanup enforces 30d retention', async () => {
-  const { db, botCore } = setupBot('42');
+  const { bot, db, api, botCore } = setupBot('42');
   const now = Math.floor(Date.now() / 1000);
   db.state.scope.push({ domain: 'app.example.com', added_by: 42, created_at: now });
   db.state.targets.push({
@@ -484,10 +491,17 @@ test('bundle-lens: summary endpoint requires admin, forget deletes user data, an
     { id: 1, target_id: 1, chat_id: 42, url: 'https://app.example.com/a.js', category: 'dom_xss', rule_id: 'xss_eval', severity: 'high', line_no: 1, masked_preview: 'eval(x)', created_at: now - 40 * 86_400 },
     { id: 2, target_id: 1, chat_id: 42, url: 'https://app.example.com/a.js', category: 'dom_xss', rule_id: 'xss_eval', severity: 'high', line_no: 2, masked_preview: 'eval(y)', created_at: now },
   );
+  const actorRef = await hashActorId(42);
+  assert.match(actorRef, /^u:[a-f0-9]{8}$/);
+  assert.equal(await hashActorId(actorRef), actorRef);
   db.state.audit.push(
-    { id: 1, actor_id: 42, chat_id: 42, action: 'scan', target: 'old', outcome: 'ok', created_at: now - 40 * 86_400 },
-    { id: 2, actor_id: 42, chat_id: 42, action: 'scan', target: 'new', outcome: 'ok', created_at: now },
+    { id: 1, actor_id: actorRef, chat_id: 42, action: 'scan', target: 'old', outcome: 'ok', created_at: now - 40 * 86_400 },
+    { id: 2, actor_id: '42', chat_id: 42, action: 'scan', target: 'new', outcome: 'ok', created_at: now },
   );
+  await handleMessage(bot.registry, fakeMessage('/audit'), botCore);
+  const legacyAuditText = String(api.sent().at(-1)?.text ?? '');
+  assert.ok(legacyAuditText.includes(actorRef));
+  assert.equal(legacyAuditText.includes('u:42'), false);
 
   const nonAdminEp: EndpointContext = { ...botCore, user: fakeUser({ id: 77 }), via: 'miniapp', email: null };
   await assert.rejects(() => summaryEndpoint({}, nonAdminEp), (e: unknown) => e instanceof HttpError && e.status === 403);

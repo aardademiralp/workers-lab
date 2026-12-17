@@ -37,7 +37,7 @@ export const findings = table('bl_findings', {
 
 export const auditLogs = table('bl_audit_log', {
   id: text('id').primaryKey(),
-  actorId: integer('actor_id').notNull(),
+  actorId: text('actor_id').notNull(),
   chatId: integer('chat_id').notNull(),
   action: text('action').notNull(),
   target: text('target').notNull(),

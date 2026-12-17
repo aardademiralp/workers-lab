@@ -8,7 +8,7 @@ import { requireInt, UserError } from './engine/validate.js';
 import { normalizeScopeRule, validateTargetUrl } from './scope.js';
 import {
   addScope, forgetAllForUser, formatScanSummary, getTarget, getTargetByUrl,
-  listAudit, listFindings, listScope, listScopeDomains, listTargets,
+  hashActorId, listAudit, listFindings, listScope, listScopeDomains, listTargets,
   nowSec, recordAudit, removeScope, removeTarget, saveFindings,
   scanBundleUrl, updateTargetScanState, upsertWatchedTarget,
 } from './scanner.js';
@@ -250,7 +250,7 @@ export const commands = {
       const lines = ['<b>Recent Audit Log</b>', ''];
       for (const a of rows) {
         const ts = new Date(a.createdAt * 1000).toISOString().slice(0, 19) + 'Z';
-        lines.push(`• <code>${ts}</code> u:${a.actorId} <b>${escapeHtml(a.action)}</b> <code>${escapeHtml(a.target)}</code> → ${escapeHtml(a.outcome)}`);
+        lines.push(`• <code>${ts}</code> <code>${escapeHtml(hashActorId(a.actorId))}</code> <b>${escapeHtml(a.action)}</b> <code>${escapeHtml(a.target)}</code> → ${escapeHtml(a.outcome)}`);
       }
       await replyChunked(reply, lines);
     },

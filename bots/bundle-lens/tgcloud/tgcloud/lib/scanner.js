@@ -353,12 +353,21 @@ export async function listFindings(chatId, targetIdFilter = null, page = 0, page
   };
 }
 
+const HASHED_ACTOR_RE = /^u:[a-f0-9]{8}$/;
+
+/** Deterministic anonymized actor reference (`u:<8-hex>`), idempotent for already-hashed rows. */
+export function hashActorId(actorId) {
+  const raw = String(actorId ?? '').trim();
+  if (HASHED_ACTOR_RE.test(raw)) return raw;
+  return `u:${sha256Hex(`bundle-lens:actor:${raw}`).slice(0, 8)}`;
+}
+
 export async function recordAudit({ actorId, chatId, action, target, outcome, now = nowSec() }) {
   await db
     .insert(auditLogs)
     .values({
       id: nextId('a'),
-      actorId,
+      actorId: hashActorId(actorId),
       chatId,
       action,
       target: String(target ?? '').slice(0, 256),
@@ -400,7 +409,7 @@ export async function forgetAllForUser(userId) {
   await db.delete(targets).where(eq(targets.chatId, userId)).run();
   await db.delete(targets).where(eq(targets.addedBy, userId)).run();
   await db.delete(auditLogs).where(eq(auditLogs.chatId, userId)).run();
-  await db.delete(auditLogs).where(eq(auditLogs.actorId, userId)).run();
+  await db.delete(auditLogs).where(eq(auditLogs.actorId, hashActorId(userId))).run();
   await db.delete(scopes).where(eq(scopes.addedBy, userId)).run();
 }
 

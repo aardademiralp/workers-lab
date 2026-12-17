@@ -8,7 +8,7 @@ import { en, tr } from './locales';
 import { MAX_SCOPE_ENTRIES, normalizeScopeRule, validateTargetUrl } from './scope';
 import {
   addScope, cleanupRetention, forgetUser, getSummaryStats, getTargetById, getTargetByUrl,
-  listAllTargetsBatch, listAudit, listFindingsPage, listScope, listScopeDomains, listTargets,
+  hashActorId, listAllTargetsBatch, listAudit, listFindingsPage, listScope, listScopeDomains, listTargets,
   recordAudit, removeScope, removeTarget, saveFindings, updateTargetScanState, upsertWatchedTarget,
   type FindingRow,
 } from './store';
@@ -451,7 +451,8 @@ export default defineModule({
       const lines = [c.t('audit_title'), ''];
       for (const a of rows) {
         const ts = new Date(a.created_at * 1000).toISOString().slice(0, 19) + 'Z';
-        lines.push(`• <code>${ts}</code> u:${a.actor_id} <b>${escapeHtml(a.action)}</b> <code>${escapeHtml(a.target)}</code> → ${escapeHtml(a.outcome)}`);
+        const actorRef = await hashActorId(a.actor_id);
+        lines.push(`• <code>${ts}</code> <code>${escapeHtml(actorRef)}</code> <b>${escapeHtml(a.action)}</b> <code>${escapeHtml(a.target)}</code> → ${escapeHtml(a.outcome)}`);
       }
       return c.replyChunked(lines.join('\n'));
     }));

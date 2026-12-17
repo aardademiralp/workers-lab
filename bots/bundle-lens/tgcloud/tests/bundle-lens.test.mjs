@@ -9,7 +9,7 @@ const {
   hostMatchesRule, isHostInScope, isPublicTarget, normalizeScopeRule, normalizeUrl, validateTargetUrl,
 } = await import('../tgcloud/lib/scope.js');
 const { analyzeBundle, maskSecret, shannonEntropy, summarizeSourceMap } = await import('../tgcloud/lib/analyzer.js');
-const { fetchScopedResource, MAX_BUNDLE_BYTES, scanBundleUrl } = await import('../tgcloud/lib/scanner.js');
+const { fetchScopedResource, hashActorId, MAX_BUNDLE_BYTES, scanBundleUrl } = await import('../tgcloud/lib/scanner.js');
 const { bot } = await import('../tgcloud/lib/config.js');
 const { auditLogs, findings, scopes, targets } = await import('../tgcloud/schema.js');
 const { default: summaryEndpoint } = await import('../tgcloud/endpoints/summary.js');
@@ -189,7 +189,14 @@ test('bot: full workflow (/scope, /scan, /watch, /targets, callbacks, rate limit
   assert.match(sent().at(-1).text, /Recorded Findings/);
 
   await bot.message(msg('/audit'));
-  assert.match(sent().at(-1).text, /Recent Audit Log/);
+  const auditText = sent().at(-1).text;
+  const expectedActor = hashActorId(42);
+  assert.match(auditText, /Recent Audit Log/);
+  assert.match(auditText, /u:[a-f0-9]{8}/);
+  assert.ok(auditText.includes(expectedActor));
+  assert.equal(auditText.includes('u:42'), false);
+  const storedAudit = await db.select().from(auditLogs).all();
+  assert.ok(storedAudit.every((a) => /^u:[a-f0-9]{8}$/.test(a.actorId)));
 
   await bot.callbackQuery(cb(rmCbData));
   assert.match(sent().at(-1).text, /Stopped watching target/);
@@ -299,10 +306,17 @@ test('endpoints/summary, /privacy, /forget, and cleanup retention', async () => 
     { id: 'f1', targetId: 't1', chatId: 42, url: 'https://app.example.com/a.js', category: 'dom_xss', ruleId: 'xss_eval', severity: 'high', lineNo: 1, maskedPreview: 'eval(x)', createdAt: now - 40 * 86_400 },
     { id: 'f2', targetId: 't1', chatId: 42, url: 'https://app.example.com/a.js', category: 'dom_xss', ruleId: 'xss_eval', severity: 'high', lineNo: 2, maskedPreview: 'eval(y)', createdAt: now },
   ]).run();
+  const actorRef = hashActorId(42);
+  assert.match(actorRef, /^u:[a-f0-9]{8}$/);
+  assert.equal(hashActorId(actorRef), actorRef);
   await db.insert(auditLogs).values([
-    { id: 'a1', actorId: 42, chatId: 42, action: 'scan', target: 'old', outcome: 'ok', createdAt: now - 40 * 86_400 },
-    { id: 'a2', actorId: 42, chatId: 42, action: 'scan', target: 'new', outcome: 'ok', createdAt: now },
+    { id: 'a1', actorId: actorRef, chatId: 42, action: 'scan', target: 'old', outcome: 'ok', createdAt: now - 40 * 86_400 },
+    { id: 'a2', actorId: '42', chatId: 42, action: 'scan', target: 'new', outcome: 'ok', createdAt: now },
   ]).run();
+  await bot.message(msg('/audit'));
+  const legacyAuditText = sent().at(-1).text;
+  assert.ok(legacyAuditText.includes(actorRef));
+  assert.equal(legacyAuditText.includes('u:42'), false);
 
   await assert.rejects(
     () => summaryEndpoint({}, { initData: { user: { id: 77 } } }),
